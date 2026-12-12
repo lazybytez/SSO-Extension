@@ -5,6 +5,7 @@ This is an extension only compatible with Pterodactyl 2.0.
 Lets users sign in to the panel with an external account. Built as a module that can be expanded to add support for other third-parties.
 
 **Included Providers:**
+- Authentik
 - Discord
 - GitHub
 - Google
@@ -84,6 +85,12 @@ OAuth 2 providers use PKCE (S256) by default: the authorization request carries 
 A provider that does not extend `Sso\OAuth2Provider` implements `Sso\Contracts\IdentityProvider` directly. If it uses OAuth 2 and supports PKCE, implement `Sso\Contracts\SupportsPkce` instead, and the extension will generate the verifier and pass it in.
 
 If the callback does not carry an OAuth 2 `code` query parameter, implement `Sso\Contracts\ReadsCallback` as well. Its `callbackCode()` receives the callback request after the state has been checked, and returns the string that is passed to `identify()` as `$code`, or `null` when the user cancelled. Steam uses it to pass on its OpenID 2.0 assertion, see `providers/Steam/SteamProvider.php`.
+
+## Authentik
+
+Authentik is self-hosted, so besides the client ID and secret it needs the instance URL, for example `https://auth.example.com`. In Authentik, create an OAuth2/OpenID provider with the redirect URL shown in the settings, a confidential client, and the `openid`, `email` and `profile` scopes, then attach it to an application.
+
+Authentik reports `email_verified` from its email scope mapping. "Link accounts by verified email" only applies when that claim is `true`.
 
 ## Steam
 
