@@ -41,6 +41,14 @@ final class AuthentikProvider extends OAuth2Provider
                 ->label('Admin group')
                 ->tab($this->name())
                 ->help('Optional. Members of this Authentik group become panel administrators when they sign in with Authentik, and lose administrator rights when they sign in while no longer in it. Leave empty to manage administrators in the panel.'),
+            ExtensionSettingDefinition::make($this->key('scopes'), $this->key('scopes'), '', ['nullable', 'string', 'max:255'])
+                ->label('Additional scopes')
+                ->tab($this->name())
+                ->help('Optional. Space-separated scopes requested besides openid, email and profile, for example a custom scope mapping that returns inherited groups. The scope mapping must be selected on the Authentik provider.'),
+            ExtensionSettingDefinition::make($this->key('groups_claim'), $this->key('groups_claim'), '', ['nullable', 'string', 'max:255'])
+                ->label('Groups claim')
+                ->tab($this->name())
+                ->help('Optional. The userinfo claim that lists the groups checked against the admin group. Defaults to groups, which Authentik fills with direct group memberships only.'),
         ];
     }
 
@@ -81,7 +89,9 @@ final class AuthentikProvider extends OAuth2Provider
      */
     protected function scopes(): array
     {
-        return ['openid', 'email', 'profile'];
+        $additional = preg_split('/\s+/', $this->config->string($this->key('scopes')), -1, PREG_SPLIT_NO_EMPTY);
+
+        return array_values(array_unique(['openid', 'email', 'profile', ...($additional === false ? [] : $additional)]));
     }
 
     /**
@@ -105,7 +115,7 @@ final class AuthentikProvider extends OAuth2Provider
             is_string($email) && $email !== '' ? $email : null,
             ($user['email_verified'] ?? false) === true,
             null,
-            $this->rootAdmin($user['groups'] ?? null),
+            $this->rootAdmin($user[$this->config->string($this->key('groups_claim')) ?: 'groups'] ?? null),
         );
     }
 
