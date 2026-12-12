@@ -16,23 +16,14 @@ jobs:
     name: Tests
     uses: ./.github/workflows/tests.yml
 
-  release:
-    name: Release
+  build:
+    name: Build
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Prepare archive directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/release"
-          echo "ARCHIVE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -57,11 +48,44 @@ jobs:
       - name: Pack
         working-directory: panel
         run: |
-          php artisan p:extension:pack extensions/sso --output="$ARCHIVE_DIR/sso.pteroext"
-          cd "$ARCHIVE_DIR" && sha256sum sso.pteroext > sso.pteroext.sha256
+          mkdir -p "$RUNNER_TEMP/release"
+          php artisan p:extension:pack extensions/sso --output="$RUNNER_TEMP/release/sso.pteroext"
+          cd "$RUNNER_TEMP/release" && sha256sum sso.pteroext > sso.pteroext.sha256
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archive
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the only write token and runs no repository or dependency code.
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download archive
+        uses: actions/download-artifact@v8
+        with:
+          name: release-archive
+          path: ${{ runner.temp }}/release
+
+      - name: Verify archive checksum
+        working-directory: ${{ runner.temp }}/release
+        run: sha256sum --check sso.pteroext.sha256
 
       - name: Create draft release with assets
-        working-directory: ${{ env.ARCHIVE_DIR }}
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == "true" ]]; then
             gh release delete "$TAG" --yes
@@ -81,10 +105,14 @@ jobs:
             "${prerelease[@]}"
 
       - name: Verify uploaded archive
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/verify"
           gh release download "$TAG" --pattern sso.pteroext --dir "$RUNNER_TEMP/verify"
-          cd "$RUNNER_TEMP/verify" && sha256sum --check "$ARCHIVE_DIR/sso.pteroext.sha256"
+          cd "$RUNNER_TEMP/verify" && sha256sum --check "$RUNNER_TEMP/release/sso.pteroext.sha256"
 
       - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false

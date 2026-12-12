@@ -3,8 +3,8 @@ description: Check out the Pterodactyl panel, place this extension in its extens
 
 inputs:
   panel-ref:
-    description: Pterodactyl panel tag or branch the extension is tested and packed against.
-    default: v2.0.0
+    description: Pterodactyl panel commit the extension is tested and packed against.
+    default: 21303c33a5202a54a65ca01fdd13bbae56174805 # v2.0.0
 
 runs:
   using: composite
@@ -48,7 +48,7 @@ runs:
     - name: Install Composer dependencies
       shell: bash
       working-directory: panel
-      run: composer install --no-interaction --no-progress --prefer-dist
+      run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
 
     - name: Setup Node
       uses: actions/setup-node@v7
@@ -61,5 +61,5 @@ runs:
       shell: bash
       working-directory: panel
       run: |
-        npm ci --no-audit --no-fund
+        npm ci --no-audit --no-fund --ignore-scripts
         npm run sdk:testing
