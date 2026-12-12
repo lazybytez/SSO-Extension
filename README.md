@@ -99,3 +99,7 @@ Steam only offers OpenID 2.0, so it needs no client ID or secret: enabling it is
 Steam does not share an email address, so "Link accounts by verified email" never applies to it. Users have to connect Steam from Account > Connections before they can sign in with it.
 
 Without a `brand.tsx`, the provider gets a neutral button. With one, it exports its colours and logo, keyed by the provider's `id` (see `providers/Discord/brand.tsx`). Rebuild the frontend (`npm run build`) after adding or changing a brand.
+
+## Releasing
+
+Set `version` in `extension.json`, merge it to `main`, then push a matching tag such as `v1.3.0`. The Release workflow runs the tests against the Pterodactyl panel, packs `sso.pteroext` with `p:extension:pack`, and publishes the GitHub release with the archive, its SHA-256 checksum and generated notes. Tags with a suffix such as `v1.3.0-rc.1` become pre-releases.
