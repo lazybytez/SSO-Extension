@@ -94,6 +94,14 @@ Authentik reports `email_verified` from its email scope mapping. "Link accounts 
 
 The optional "Admin group" setting makes Authentik the source of truth for panel administrators: on every sign in with Authentik, a member of that group (from the `groups` claim of the `profile` scope) gets root admin, and anyone else loses it. While the setting is empty, or when the `groups` claim is missing, root admin is managed in the panel as usual. Root admin only changes when a user signs in with Authentik, so removing someone from the group takes effect at their next Authentik sign in.
 
+Authentik's default `groups` claim only lists direct memberships, so a user who is in the admin group through a parent group is not matched. To use inherited groups, create a scope mapping in Authentik that returns all of the user's groups under its own claim, for example:
+
+```python
+return {"groups_tree": [group.name for group in request.user.all_groups()]}
+```
+
+Select it on the provider under Advanced > Scopes, then set "Additional scopes" to the mapping's scope name and "Groups claim" to `groups_tree`. When the configured claim is missing from the response, root admin is left unchanged.
+
 Other providers can do the same by passing `rootAdmin` to `ExternalIdentity`: `true` or `false` sets the panel's root admin flag on sign in, `null` (the default) leaves it unchanged.
 
 ## Steam

@@ -493,7 +493,32 @@ test('root admin is left alone without an admin group or a groups claim', functi
 })->with([
     'no admin group configured' => [[], ['groups' => ['users']]],
     'groups claim missing' => [['authentik_admin_group' => 'panel-admins'], ['groups' => null]],
+    'configured groups claim missing' => [['authentik_admin_group' => 'panel-admins', 'authentik_groups_claim' => 'groups_tree'], ['groups' => ['users']]],
 ]);
+
+test('additional authentik scopes are requested after the standard ones', function (): void {
+    configureAuthentik(['authentik_scopes' => '  groups-tree   offline_access ']);
+
+    $location = $this->get('/extensions/sso/authentik/redirect')->assertRedirect()->headers->get('Location');
+
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+    expect($query['scope'])->toBe('openid email profile groups-tree offline_access');
+});
+
+test('the authentik admin group is read from the configured groups claim', function (): void {
+    $user = user(['root_admin' => false]);
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik(['authentik_admin_group' => 'panel-admins', 'authentik_groups_claim' => 'groups_tree']);
+
+    fakeAuthentik(['groups' => ['lb-operators'], 'groups_tree' => ['lb-operators', 'panel-admins']]);
+    authentikCallback($this)->assertRedirect('/');
+    expect($user->refresh()->root_admin)->toBeTrue();
+
+    auth()->logout();
+    fakeAuthentik(['groups' => ['panel-admins'], 'groups_tree' => ['users']]);
+    authentikCallback($this)->assertRedirect('/');
+    expect($user->refresh()->root_admin)->toBeFalse();
+});
 
 /**
  * @param array
