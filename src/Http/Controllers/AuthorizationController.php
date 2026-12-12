@@ -178,7 +178,8 @@ final class AuthorizationController
      */
     private function completeLogin(Request $request, ExternalIdentity $identity): RedirectResponse
     {
-        $result = $this->logins->complete($this->resolver->userFor($identity));
+        $user = $this->resolver->userFor($identity);
+        $result = $identity->secondFactorVerified ? $this->logins->establish($user) : $this->logins->complete($user);
         if ($result->complete) {
             return redirect()->to($result->intended);
         }

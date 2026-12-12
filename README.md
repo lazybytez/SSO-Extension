@@ -102,6 +102,8 @@ return {"groups_tree": [group.name for group in request.user.all_groups()]}
 
 Select it on the provider under Advanced > Scopes, then set "Additional scopes" to the mapping's scope name and "Groups claim" to `groups_tree`. When the configured claim is missing from the response, root admin is left unchanged.
 
+"Skip panel two-factor authentication" signs Authentik users in without the panel's two-factor prompt, also for accounts that have two-factor authentication enabled in the panel. Only enable it when the authentication flow of the Authentik application always requires MFA. Other providers keep the panel's two-factor checkpoint. A provider can opt in the same way by passing `secondFactorVerified: true` to `ExternalIdentity`.
+
 Other providers can do the same by passing `rootAdmin` to `ExternalIdentity`: `true` or `false` sets the panel's root admin flag on sign in, `null` (the default) leaves it unchanged.
 
 ## Steam

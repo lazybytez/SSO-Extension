@@ -44,6 +44,13 @@ final readonly class ExternalIdentity
     public ?bool $rootAdmin;
 
     /**
+     * True signs the user in without the panel's two-factor checkpoint.
+     *
+     * @var bool
+     */
+    public bool $secondFactorVerified;
+
+    /**
      * @param string
      * @param string
      * @param string
@@ -51,8 +58,9 @@ final readonly class ExternalIdentity
      * @param bool
      * @param string|null
      * @param bool|null
+     * @param bool
      */
-    public function __construct(string $provider, string $id, string $name, ?string $email, bool $emailVerified, ?string $avatarUrl, ?bool $rootAdmin = null)
+    public function __construct(string $provider, string $id, string $name, ?string $email, bool $emailVerified, ?string $avatarUrl, ?bool $rootAdmin = null, bool $secondFactorVerified = false)
     {
         $this->provider = $provider;
         $this->id = $id;
@@ -61,6 +69,7 @@ final readonly class ExternalIdentity
         $this->emailVerified = $emailVerified;
         $this->avatarUrl = $avatarUrl;
         $this->rootAdmin = $rootAdmin;
+        $this->secondFactorVerified = $secondFactorVerified;
     }
 
     /**
