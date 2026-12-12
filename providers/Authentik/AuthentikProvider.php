@@ -49,6 +49,12 @@ final class AuthentikProvider extends OAuth2Provider
                 ->label('Groups claim')
                 ->tab($this->name())
                 ->help('Optional. The userinfo claim that lists the groups checked against the admin group. Defaults to groups, which Authentik fills with direct group memberships only.'),
+            ExtensionSettingDefinition::make($this->key('skip_two_factor'), $this->key('skip_two_factor'), false, ['boolean'])
+                ->label('Skip panel two-factor authentication')
+                ->tab($this->name())
+                ->help('Sign in Authentik users without the panel\'s two-factor prompt. Only enable this when the Authentik authentication flow always requires MFA, otherwise an Authentik password alone opens accounts that use two-factor authentication.')
+                ->field('toggle')
+                ->normalizeUsing(fn (mixed $value): bool => $value === true),
         ];
     }
 
@@ -116,6 +122,7 @@ final class AuthentikProvider extends OAuth2Provider
             ($user['email_verified'] ?? false) === true,
             null,
             $this->rootAdmin($user[$this->config->string($this->key('groups_claim')) ?: 'groups'] ?? null),
+            $this->config->boolean($this->key('skip_two_factor')),
         );
     }
 

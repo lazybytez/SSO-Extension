@@ -505,6 +505,31 @@ test('additional authentik scopes are requested after the standard ones', functi
     expect($query['scope'])->toBe('openid email profile groups-tree offline_access');
 });
 
+test('authentik sign ins skip the panel two factor checkpoint only when enabled', function (): void {
+    $user = user(['use_totp' => true, 'totp_secret' => encrypt(str_repeat('a', 16))]);
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik();
+
+    fakeAuthentik();
+    authentikCallback($this)->assertRedirect('/auth/login?sso=checkpoint');
+    $this->assertGuest();
+
+    configure(['authentik_skip_two_factor' => true]);
+    fakeAuthentik();
+    authentikCallback($this)->assertRedirect('/');
+    $this->assertAuthenticatedAs($user);
+});
+
+test('skipping two factor for authentik does not apply to other providers', function (): void {
+    $user = user(['use_totp' => true, 'totp_secret' => encrypt(str_repeat('a', 16))]);
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'discord', 'provider_user_id' => '80351110224678912']);
+    configureAuthentik(['authentik_skip_two_factor' => true]);
+    fakeDiscord();
+
+    callback($this)->assertRedirect('/auth/login?sso=checkpoint');
+    $this->assertGuest();
+});
+
 test('the authentik admin group is read from the configured groups claim', function (): void {
     $user = user(['root_admin' => false]);
     Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
