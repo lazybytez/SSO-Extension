@@ -92,7 +92,8 @@ jobs:
           fi
 
           prerelease=()
-          if [[ "$TAG" == *-* ]]; then
+          shopt -s nocasematch
+          if [[ "$TAG" =~ -(alpha|a|beta|b|rc|dev) ]]; then
             prerelease=(--prerelease)
           fi
 
