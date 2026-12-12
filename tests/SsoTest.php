@@ -455,6 +455,46 @@ test('an authentik profile without a name falls back to the username', function 
     expect(Identity::query()->sole()->name)->toBe('alex');
 });
 
+test('the authentik admin group grants and revokes root admin on each sign in', function (): void {
+    $user = user(['root_admin' => false]);
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik(['authentik_admin_group' => 'panel-admins']);
+
+    fakeAuthentik(['groups' => ['users', 'panel-admins']]);
+    authentikCallback($this)->assertRedirect('/');
+    expect($user->refresh()->root_admin)->toBeTrue();
+
+    auth()->logout();
+    fakeAuthentik(['groups' => ['users']]);
+    authentikCallback($this)->assertRedirect('/');
+    expect($user->refresh()->root_admin)->toBeFalse();
+});
+
+test('an account linked by email receives root admin from the authentik admin group', function (): void {
+    $user = user(['email' => 'alex@auth.example.test', 'root_admin' => false]);
+    configureAuthentik(['link_by_email' => true, 'authentik_admin_group' => 'panel-admins']);
+    fakeAuthentik(['groups' => ['panel-admins']]);
+
+    authentikCallback($this)->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->refresh()->root_admin)->toBeTrue();
+});
+
+test('root admin is left alone without an admin group or a groups claim', function (array $settings, array $claims): void {
+    $user = user(['root_admin' => true]);
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik($settings);
+    fakeAuthentik($claims);
+
+    authentikCallback($this)->assertRedirect('/');
+
+    expect($user->refresh()->root_admin)->toBeTrue();
+})->with([
+    'no admin group configured' => [[], ['groups' => ['users']]],
+    'groups claim missing' => [['authentik_admin_group' => 'panel-admins'], ['groups' => null]],
+]);
+
 /**
  * @param array
  */

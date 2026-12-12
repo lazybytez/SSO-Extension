@@ -37,6 +37,10 @@ final class AuthentikProvider extends OAuth2Provider
                 ->label('Instance URL')
                 ->tab($this->name())
                 ->help('The base URL of your Authentik instance, for example https://auth.example.com. Create an OAuth2/OpenID provider there with the scopes openid, email and profile.'),
+            ExtensionSettingDefinition::make($this->key('admin_group'), $this->key('admin_group'), '', ['nullable', 'string', 'max:255'])
+                ->label('Admin group')
+                ->tab($this->name())
+                ->help('Optional. Members of this Authentik group become panel administrators when they sign in with Authentik, and lose administrator rights when they sign in while no longer in it. Leave empty to manage administrators in the panel.'),
         ];
     }
 
@@ -101,7 +105,22 @@ final class AuthentikProvider extends OAuth2Provider
             is_string($email) && $email !== '' ? $email : null,
             ($user['email_verified'] ?? false) === true,
             null,
+            $this->rootAdmin($user['groups'] ?? null),
         );
+    }
+
+    /**
+     * @param mixed
+     * @return bool|null
+     */
+    private function rootAdmin(mixed $groups): ?bool
+    {
+        $group = $this->config->string($this->key('admin_group'));
+        if ($group === '' || ! is_array($groups)) {
+            return null;
+        }
+
+        return in_array($group, $groups, true);
     }
 
     /**
