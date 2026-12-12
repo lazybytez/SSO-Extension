@@ -75,6 +75,7 @@ it('adds sign-in buttons to the login form and a connections page to the account
 it('styles each provider from the brand in its own directory and others with a neutral button', () => {
     expect(brandOf('discord').id).toBe('discord');
     expect(brandOf('discord').className).toContain('sso:bg-[#5865F2]');
+    expect(brandOf('authentik').id).toBe('authentik');
     expect(brandOf('unknown').id).toBe('');
 });
 

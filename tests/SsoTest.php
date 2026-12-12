@@ -381,6 +381,80 @@ test('a steam assertion that is tampered with is refused before asking steam', f
     'mismatched identity' => [['openid.identity' => 'https://steamcommunity.com/openid/id/76561197960435531']],
 ]);
 
+test('authentik is only offered once its instance url is configured', function (): void {
+    configure(['discord_enabled' => false, 'authentik_enabled' => true, 'authentik_client_id' => 'ak-client', 'authentik_client_secret' => 'ak-secret']);
+    $this->getJson('/extensions/sso/providers')->assertOk()->assertExactJson(['data' => []]);
+
+    configure(['authentik_url' => 'https://auth.example.test']);
+    $this->getJson('/extensions/sso/providers')->assertOk()->assertExactJson(['data' => [
+        ['id' => 'authentik', 'name' => 'Authentik', 'login_url' => '/extensions/sso/authentik/redirect'],
+    ]]);
+});
+
+test('starting an authentik login sends the browser to the configured instance', function (string $url): void {
+    configureAuthentik(['authentik_url' => $url]);
+
+    $location = $this->get('/extensions/sso/authentik/redirect')->assertRedirect()->headers->get('Location');
+
+    expect($location)->toStartWith('https://auth.example.test/application/o/authorize/?');
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+    expect($query)->toMatchArray([
+        'response_type' => 'code',
+        'client_id' => 'ak-client',
+        'redirect_uri' => url('/extensions/sso/authentik/callback'),
+        'scope' => 'openid email profile',
+        'state' => session('sso.flow.state'),
+        'code_challenge_method' => 'S256',
+    ]);
+})->with(['without trailing slash' => 'https://auth.example.test', 'with trailing slash' => 'https://auth.example.test/']);
+
+test('a linked authentik account signs its user in with the profile from userinfo', function (): void {
+    $user = user();
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik();
+    fakeAuthentik();
+
+    authentikCallback($this)->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($user);
+    expect(Identity::query()->sole()->only(['name', 'email']))->toBe(['name' => 'Alex Admin', 'email' => 'alex@auth.example.test']);
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://auth.example.test/application/o/token/'
+        && $request['code'] === 'abc'
+        && $request['client_id'] === 'ak-client'
+        && $request['client_secret'] === 'ak-secret'
+        && is_string($request['code_verifier']));
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://auth.example.test/application/o/userinfo/' && $request->hasHeader('Authorization', 'Bearer ak-token'));
+});
+
+test('an unlinked authentik account is linked by email only when authentik marks it verified', function (): void {
+    $user = user(['email' => 'alex@auth.example.test']);
+    configureAuthentik(['link_by_email' => true]);
+
+    fakeAuthentik(['email_verified' => false]);
+    authentikCallback($this)->assertRedirect('/auth/login?sso_error=unlinked');
+    $this->assertGuest();
+
+    fakeAuthentik();
+    authentikCallback($this)->assertRedirect('/');
+    $this->assertAuthenticatedAs($user);
+    expect(Identity::query()->sole()->only(['user_id', 'provider', 'provider_user_id']))->toBe([
+        'user_id' => $user->id,
+        'provider' => 'authentik',
+        'provider_user_id' => 'ak-subject',
+    ]);
+});
+
+test('an authentik profile without a name falls back to the username', function (): void {
+    $user = user();
+    Identity::query()->create(['user_id' => $user->id, 'provider' => 'authentik', 'provider_user_id' => 'ak-subject']);
+    configureAuthentik();
+    fakeAuthentik(['name' => '']);
+
+    authentikCallback($this)->assertRedirect('/');
+
+    expect(Identity::query()->sole()->name)->toBe('alex');
+});
+
 /**
  * @param array
  */
@@ -477,6 +551,51 @@ function steamCallback(IntegrationTestCase $test, array $overrides = [], string 
     ]);
 
     return $test->get('/extensions/sso/steam/callback?'.http_build_query(['state' => $state, ...$assertion], '', '&', PHP_QUERY_RFC3986));
+}
+
+/**
+ * @param array
+ */
+function configureAuthentik(array $values = []): void
+{
+    configure([
+        'authentik_enabled' => true,
+        'authentik_client_id' => 'ak-client',
+        'authentik_client_secret' => 'ak-secret',
+        'authentik_url' => 'https://auth.example.test',
+        ...$values,
+    ]);
+}
+
+/**
+ * @param array
+ */
+function fakeAuthentik(array $claims = []): void
+{
+    Http::swap(new Factory);
+    Http::fake([
+        'auth.example.test/application/o/token/' => Http::response(['access_token' => 'ak-token', 'token_type' => 'Bearer']),
+        'auth.example.test/application/o/userinfo/' => Http::response([
+            'sub' => 'ak-subject',
+            'name' => 'Alex Admin',
+            'preferred_username' => 'alex',
+            'email' => 'alex@auth.example.test',
+            'email_verified' => true,
+            'groups' => ['users'],
+            ...$claims,
+        ]),
+    ]);
+}
+
+/**
+ * @param IntegrationTestCase
+ * @return TestResponse
+ */
+function authentikCallback(IntegrationTestCase $test): TestResponse
+{
+    $test->get('/extensions/sso/authentik/redirect')->assertRedirect();
+
+    return $test->get('/extensions/sso/authentik/callback?code=abc&state='.session('sso.flow.state'));
 }
 
 final class BrokenProvider implements IdentityProvider
