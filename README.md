@@ -92,6 +92,10 @@ Authentik is self-hosted, so besides the client ID and secret it needs the insta
 
 Authentik reports `email_verified` from its email scope mapping. "Link accounts by verified email" only applies when that claim is `true`.
 
+The optional "Admin group" setting makes Authentik the source of truth for panel administrators: on every sign in with Authentik, a member of that group (from the `groups` claim of the `profile` scope) gets root admin, and anyone else loses it. While the setting is empty, or when the `groups` claim is missing, root admin is managed in the panel as usual. Root admin only changes when a user signs in with Authentik, so removing someone from the group takes effect at their next Authentik sign in.
+
+Other providers can do the same by passing `rootAdmin` to `ExternalIdentity`: `true` or `false` sets the panel's root admin flag on sign in, `null` (the default) leaves it unchanged.
+
 ## Steam
 
 Steam only offers OpenID 2.0, so it needs no client ID or secret: enabling it is enough. The optional Web API key (from https://steamcommunity.com/dev/apikey) is used to fetch the Steam display name and avatar; without one, the Steam ID is shown instead.

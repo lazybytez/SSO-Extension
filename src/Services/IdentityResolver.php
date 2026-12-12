@@ -35,7 +35,7 @@ final class IdentityResolver
         if ($linked instanceof Identity) {
             $linked->fill([...$identity->details(), 'last_login_at' => now()])->save();
 
-            return $linked->user;
+            return $this->syncRootAdmin($linked->user, $identity);
         }
 
         $user = $this->userByVerifiedEmail($identity);
@@ -51,7 +51,7 @@ final class IdentityResolver
             'last_login_at' => now(),
         ]);
 
-        return $user;
+        return $this->syncRootAdmin($user, $identity);
     }
 
     /**
@@ -82,6 +82,20 @@ final class IdentityResolver
             ->where('provider', $identity->provider)
             ->where('provider_user_id', $identity->id)
             ->first();
+    }
+
+    /**
+     * @param User
+     * @param ExternalIdentity
+     * @return User
+     */
+    private function syncRootAdmin(User $user, ExternalIdentity $identity): User
+    {
+        if ($identity->rootAdmin !== null && $user->root_admin !== $identity->rootAdmin) {
+            $user->forceFill(['root_admin' => $identity->rootAdmin])->save();
+        }
+
+        return $user;
     }
 
     /**

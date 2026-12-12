@@ -37,14 +37,22 @@ final readonly class ExternalIdentity
     public ?string $avatarUrl;
 
     /**
+     * Null leaves the panel's root admin flag unchanged on sign in.
+     *
+     * @var bool|null
+     */
+    public ?bool $rootAdmin;
+
+    /**
      * @param string
      * @param string
      * @param string
      * @param string|null
      * @param bool
      * @param string|null
+     * @param bool|null
      */
-    public function __construct(string $provider, string $id, string $name, ?string $email, bool $emailVerified, ?string $avatarUrl)
+    public function __construct(string $provider, string $id, string $name, ?string $email, bool $emailVerified, ?string $avatarUrl, ?bool $rootAdmin = null)
     {
         $this->provider = $provider;
         $this->id = $id;
@@ -52,6 +60,7 @@ final readonly class ExternalIdentity
         $this->email = $email;
         $this->emailVerified = $emailVerified;
         $this->avatarUrl = $avatarUrl;
+        $this->rootAdmin = $rootAdmin;
     }
 
     /**
