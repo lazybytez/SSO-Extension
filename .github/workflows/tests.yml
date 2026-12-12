@@ -1,0 +1,52 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      database:
+        image: mysql:8
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: yes
+          MYSQL_DATABASE: testing
+        ports:
+          - 3306
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: sso
+          persist-credentials: false
+
+      - name: Set up panel
+        uses: ./sso/.github/actions/setup-panel
+
+      - name: PHP tests
+        working-directory: panel
+        env:
+          DB_PORT: ${{ job.services.database.ports['3306'] }}
+        run: vendor/bin/pest --bootstrap extensions/sso/tests/bootstrap.php extensions/sso/tests
+
+      - name: Frontend tests
+        working-directory: panel
+        run: node_modules/.bin/vitest run --config extensions/sso/vitest.config.ts
+
+      - name: Build
+        working-directory: panel/extensions/sso
+        run: ../../node_modules/.bin/vite build
