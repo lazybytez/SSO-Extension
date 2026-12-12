@@ -1,0 +1,65 @@
+name: Set up panel
+description: Check out the Pterodactyl panel, place this extension in its extensions directory and install the panel's PHP and Node dependencies.
+
+inputs:
+  panel-ref:
+    description: Pterodactyl panel commit the extension is tested and packed against.
+    default: 21303c33a5202a54a65ca01fdd13bbae56174805 # v2.0.0
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout panel
+      uses: actions/checkout@v7
+      with:
+        repository: pterodactyl/panel
+        ref: ${{ inputs.panel-ref }}
+        path: panel
+        persist-credentials: false
+
+    - name: Place extension in panel
+      shell: bash
+      run: |
+        mkdir -p panel/extensions
+        cp -a sso panel/extensions/sso
+        cp panel/.env.ci panel/.env
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      with:
+        php-version: '8.4'
+        extensions: bcmath, curl, gd, intl, mbstring, mysql, openssl, pdo, tokenizer, xml, zip
+        tools: composer:v2
+        coverage: none
+
+    - name: Locate Composer cache
+      id: composer-cache
+      shell: bash
+      working-directory: panel
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Composer packages
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: ${{ runner.os }}-composer-${{ hashFiles('panel/composer.lock') }}
+        restore-keys: ${{ runner.os }}-composer-
+
+    - name: Install Composer dependencies
+      shell: bash
+      working-directory: panel
+      run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: panel/package-lock.json
+
+    - name: Install Node dependencies
+      shell: bash
+      working-directory: panel
+      run: |
+        npm ci --no-audit --no-fund --ignore-scripts
+        npm run sdk:testing

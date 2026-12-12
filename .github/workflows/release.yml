@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: sso
+          persist-credentials: false
+
+      - name: Verify tag matches extension version
+        run: |
+          version="$(jq -r .version sso/extension.json)"
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::Tag $TAG does not match extension.json version $version"
+            exit 1
+          fi
+
+      - name: Set up panel
+        uses: ./sso/.github/actions/setup-panel
+
+      - name: Build
+        working-directory: panel/extensions/sso
+        run: ../../node_modules/.bin/vite build
+
+      - name: Pack
+        working-directory: panel
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          php artisan p:extension:pack extensions/sso --output="$RUNNER_TEMP/release/sso.pteroext"
+          cd "$RUNNER_TEMP/release" && sha256sum sso.pteroext > sso.pteroext.sha256
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archive
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the only write token and runs no repository or dependency code.
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download archive
+        uses: actions/download-artifact@v8
+        with:
+          name: release-archive
+          path: ${{ runner.temp }}/release
+
+      - name: Verify archive checksum
+        working-directory: ${{ runner.temp }}/release
+        run: sha256sum --check sso.pteroext.sha256
+
+      - name: Create draft release with assets
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == "true" ]]; then
+            gh release delete "$TAG" --yes
+          fi
+
+          prerelease=()
+          shopt -s nocasematch
+          if [[ "$TAG" =~ -(alpha|a|beta|b|rc|dev) ]]; then
+            prerelease=(--prerelease)
+          fi
+
+          gh release create "$TAG" sso.pteroext sso.pteroext.sha256 \
+            --draft \
+            --verify-tag \
+            --title "$TAG" \
+            --generate-notes \
+            --notes "Install with \`php artisan p:extension:install sso.pteroext --enable\` or upload \`sso.pteroext\` under Admin > Extensions." \
+            "${prerelease[@]}"
+
+      - name: Verify uploaded archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/verify"
+          gh release download "$TAG" --pattern sso.pteroext --dir "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify" && sha256sum --check "$RUNNER_TEMP/release/sso.pteroext.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false
